@@ -98,8 +98,12 @@ def create_app(root: Path | None = None, *, interval: float = 30.0, dist: Path =
             "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
             "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:",
         )
-        if request.url.path.startswith("/api/"):
-            response.headers.setdefault("Cache-Control", "private, no-store")
+        if request.url.path.startswith("/assets/") and response.status_code == 200:
+            response.headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
+        elif request.url.path.startswith("/api/"):
+            response.headers.setdefault("Cache-Control", "no-store")
+        else:
+            response.headers["Cache-Control"] = "no-store"
         return response
 
     @app.exception_handler(VedioError)

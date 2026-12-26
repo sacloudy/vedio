@@ -368,7 +368,13 @@ fn run() -> Result<(), Error> {
                     .permission("core:window:allow-internal-toggle-maximize"),
             )?;
             setup_menu(&handle)?;
-            let url = origin.parse::<tauri::Url>()?;
+            // Bust any stale WKWebView HTTP cache left over from an older Vedio version on the same port.
+            let url = format!(
+                "{origin}/?v={}-{}",
+                env!("CARGO_PKG_VERSION"),
+                std::process::id()
+            )
+            .parse::<tauri::Url>()?;
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.clone()))
                 .title("Vedio")
                 .title_bar_style(tauri::TitleBarStyle::Overlay)

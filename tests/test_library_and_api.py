@@ -247,3 +247,35 @@ def test_stream_range_cover_guide_images_and_versions_api(env, tmp_path: Path):
     assert undone.status_code == 200 and undone.json()["ok"] is True
     assert client.get(f"/api/videos/{v2_id}").json()["previousId"] == ""
 
+
+def test_cache_control_headers_for_html_api_and_hashed_assets(tmp_path: Path, monkeypatch):
+    mock_media_tools(monkeypatch, duration=30.0)
+    root = tmp_path / "lib"
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<!doctype html><title>Vedio v2</title>", encoding="utf-8")
+    (dist / "assets" / "index-abc123.js").write_text("console.log('v2');", encoding="utf-8")
+
+    app = create_app(root, interval=0, dist=dist)
+    with TestClient(app, base_url="http://127.0.0.1:4319") as client:
+        r_root = client.get("/")
+        assert r_root.status_code == 200
+        assert r_root.headers["cache-control"] == "no-store"
+
+        r_index = client.get("/index.html")
+        assert r_index.status_code == 200
+        assert r_index.headers["cache-control"] == "no-store"
+
+        r_api = client.get("/api/videos")
+        assert r_api.status_code == 200
+        assert r_api.headers["cache-control"] == "no-store"
+
+        r_asset = client.get("/assets/index-abc123.js")
+        assert r_asset.status_code == 200
+        assert r_asset.headers["cache-control"] == "public, max-age=31536000, immutable"
+
+        r_missing_asset = client.get("/assets/missing.js")
+        assert r_missing_asset.status_code == 404
+        assert r_missing_asset.headers["cache-control"] == "no-store"
+
+

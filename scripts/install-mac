@@ -62,5 +62,14 @@ fi
 rmdir "$STAGING"
 
 install -m 755 "$ROOT/scripts/vedio" "$CLI"
+
+# Clear stale WKWebView HTTP disk cache so upgrades never serve a cached older index.html.
+# Preserves ~/Library/WebKit/local.vedio.library/WebsiteData (localStorage user preferences).
+WEBKIT_CACHE="$HOME/Library/Caches/local.vedio.library/WebKit"
+if [[ -d "$WEBKIT_CACHE" && ! -L "$WEBKIT_CACHE" ]]; then
+  rm -rf "$WEBKIT_CACHE"
+  echo "Cleared WKWebView HTTP cache: $WEBKIT_CACHE"
+fi
+
 "$CLI" doctor
 echo "Installed $APP and $CLI"
