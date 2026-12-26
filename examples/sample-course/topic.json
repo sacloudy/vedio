@@ -1,0 +1,133 @@
+{
+  "slug": "storage-engine-wal",
+  "category": "编程与源码学习",
+  "name": "存储引擎与持久化",
+  "summary": "从最小可运行 WAL 引擎出发，掌握预写日志、原子检查点与崩溃恢复的核心工程不变量。",
+  "order": 1,
+  "stages": [
+    {
+      "title": "写路径与持久化边界",
+      "summary": "理解顺序追加日志、CRC32 帧格式与 fsync 落盘顺序。",
+      "videos": []
+    },
+    {
+      "title": "快照压缩与安全截断",
+      "summary": "掌握临时文件 + os.replace 原子切换快照与 WAL 清理时机。",
+      "videos": []
+    },
+    {
+      "title": "故障注入与崩溃重放",
+      "summary": "通过模拟半写尾帧验证 recover 的幂等性与数据一致性。",
+      "videos": []
+    }
+  ],
+  "bridges": {},
+  "architecture": {
+    "caption": "Mini WAL 引擎数据流：写请求先落 WAL，再更新 MemTable，定期原子生成 Checkpoint 供崩溃恢复。",
+    "width": 760,
+    "height": 240,
+    "nodes": [
+      {
+        "id": "client",
+        "label": "读写调用方",
+        "role": "put / delete / get",
+        "x": 20,
+        "y": 90,
+        "w": 150,
+        "h": 56,
+        "videos": []
+      },
+      {
+        "id": "wal",
+        "label": "WAL 日志",
+        "role": "CRC32 帧 + fsync",
+        "x": 215,
+        "y": 30,
+        "w": 156,
+        "h": 56,
+        "videos": []
+      },
+      {
+        "id": "memtable",
+        "label": "MemTable",
+        "role": "内存键值状态",
+        "x": 215,
+        "y": 150,
+        "w": 156,
+        "h": 56,
+        "videos": []
+      },
+      {
+        "id": "checkpoint",
+        "label": "Snapshot & Recover",
+        "role": "原子替换与启动重放",
+        "x": 450,
+        "y": 90,
+        "w": 180,
+        "h": 56,
+        "videos": []
+      }
+    ],
+    "edges": [
+      {
+        "source": "client",
+        "target": "wal",
+        "label": "1. 先写盘"
+      },
+      {
+        "source": "wal",
+        "target": "memtable",
+        "label": "2. 更新内存"
+      },
+      {
+        "source": "memtable",
+        "target": "checkpoint",
+        "label": "3. 原子快照"
+      },
+      {
+        "source": "checkpoint",
+        "target": "wal",
+        "label": "4. 重放/截断"
+      }
+    ]
+  },
+  "glossary": [
+    {
+      "term": "WAL (Write-Ahead Log)",
+      "meaning": "预写日志：任何状态修改生效前先顺序追加到持久化日志，确保崩溃可恢复。"
+    },
+    {
+      "term": "fsync",
+      "meaning": "强制操作系统将文件缓冲区与元数据刷新至持久化存储介质的系统调用。"
+    },
+    {
+      "term": "Checkpoint",
+      "meaning": "将当前内存状态原子落盘为完整快照的过程，用于缩短重启恢复时间并安全截断历史日志。"
+    },
+    {
+      "term": "Torn Write（半写）",
+      "meaning": "进程崩溃或断电时仅写入部分字节导致日志尾帧损坏的现象，需通过校验和识别并隔离。"
+    }
+  ],
+  "capstone": {
+    "checklist": [
+      "能解释为什么 _append 必须把 os.fsync 放在修改 MemTable 之前。",
+      "能说明如果 checkpoint 先截断 WAL 再写快照会发生什么故障。",
+      "能构造一条损坏的 WAL 尾帧并验证 recover 不会抛出异常或丢失已提交数据。"
+    ],
+    "scenario": "如果在 os.replace(tmp, snapshot_path) 成功之后、截断 wal.log 之前进程突然被 SIGKILL 终止，重启后会重复应用旧日志导致数据错乱吗？",
+    "hint": "检查 recover() 中的 `if record[\"seq\"] <= self.seq: continue`：快照记录了最新 seq，旧 WAL 帧会被幂等跳过。"
+  },
+  "references": [
+    {
+      "title": "SQLite Write-Ahead Logging",
+      "text": "经典嵌入式数据库 WAL 模式原理与 Checkpoint 设计参考。",
+      "url": "https://www.sqlite.org/wal.html"
+    },
+    {
+      "title": "Python os.fsync & os.replace",
+      "text": "Python 标准库中持久化刷盘与 POSIX 原子替换语义说明。",
+      "url": "https://docs.python.org/3/library/os.html#os.replace"
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+/* One desktop row, including the native traffic lights. The sidebar scrolls below. */
+@media (min-width:781px) {
+  :root[data-titlebar=overlay] {
+    --top:60px;
+    --bar-tint:#f7faf7ed;
+    --bar-mist:#55b59930;
+    --bar-wave:#26836f26;
+    --bar-keyline:#184b3c26;
+    --search-fill:#ffffffd9;
+  }
+  :root[data-titlebar=overlay][data-theme=dark] {
+    --bar-tint:#111b1afa;
+    --bar-mist:#209b813b;
+    --bar-wave:#67e4c12e;
+    --bar-keyline:#baf2e124;
+    --search-fill:#07141199;
+  }
+  [data-titlebar] .sidebar {top:var(--top);padding-top:10px}
+  [data-titlebar] .sidebar .brand {display:none}
+  [data-titlebar] .top {
+    background:radial-gradient(ellipse 440px 145px at 8% -95%,var(--bar-mist),transparent),
+      linear-gradient(104deg,var(--bar-mist),transparent 32%),var(--bar-tint);
+    -webkit-backdrop-filter:blur(24px) saturate(145%);
+    backdrop-filter:blur(24px) saturate(145%);
+    box-shadow:inset 0 -1px var(--bar-keyline);
+    isolation:isolate;
+  }
+  [data-titlebar] .top::before {
+    content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+    background:var(--bar-wave);
+    -webkit-mask:url(/ribbon.svg) left center / 480px 60px no-repeat;
+    mask:url(/ribbon.svg) left center / 480px 60px no-repeat;
+  }
+  [data-titlebar] .top-inner {width:100%;padding:0 20px 0 103px;gap:16px}
+  [data-titlebar] .top-inner::before {
+    content:"";position:absolute;left:86px;width:1px;height:18px;background:var(--bar-keyline);
+  }
+  [data-titlebar] .top .brand {
+    display:flex;flex:none;gap:7px;font-size:20px;font-weight:750;letter-spacing:-.85px;-webkit-user-drag:none;
+  }
+  [data-titlebar] .top .brand img {width:30px;height:30px;-webkit-user-drag:none}
+  [data-titlebar] .top .side-toggle {margin-left:0}
+  [data-titlebar] .top .tool {height:32px;width:32px;border-radius:9px;color:var(--body)}
+  [data-titlebar] .top :is(.tool,nav a):hover {background:var(--bar-keyline);color:var(--ink)}
+  [data-titlebar] .top form {
+    margin-left:auto;max-width:clamp(245px,26vw,390px);height:34px;
+    border-radius:11px;border-color:var(--bar-keyline);background:var(--search-fill);
+    box-shadow:inset 0 1px 2px #031e1808,0 1px 0 #ffffff0c;
+    transition:border-color .16s,box-shadow .16s,background-color .16s;
+  }
+  [data-titlebar] .top form:focus-within {
+    background:var(--panel);border-color:var(--accent);box-shadow:0 0 0 3px var(--bar-wave);
+  }
+  [data-titlebar] .top form input {font-size:13px}
+  [data-titlebar] .top form input::placeholder {color:var(--dim)}
+  [data-titlebar] .top form kbd {
+    font:500 11px/16px -apple-system,system-ui,sans-serif;
+    color:var(--dim);border-color:var(--bar-keyline);background:var(--soft);
+  }
+  [data-titlebar] .top .toolbar-end {margin-left:0;gap:12px}
+  [data-titlebar] .top .import {
+    min-height:32px;height:32px;border-radius:10px;font-weight:600;
+    box-shadow:inset 0 1px 1px #ffffff26,0 2px 5px #023a2f12;
+  }
+  [data-titlebar] .top nav {gap:3px;margin:0;max-width:none}
+  [data-titlebar] .top nav a {border-radius:8px;padding:6px 9px;font-size:13px}
+  [data-titlebar] .top nav a[aria-current] {background:var(--accent-bg);color:var(--accent)}
+  [data-titlebar] .top nav a svg {display:none}
+  [data-titlebar] main.wrap {padding-top:18px}
+}
+@media (min-width:961px) {
+  [data-titlebar] .with-sidebar .top {margin-left:calc(-1 * var(--sidebar))}
+  [data-titlebar] .with-sidebar .top form {
+    position:absolute;left:50%;transform:translateX(-50%);
+    width:clamp(360px,36vw,490px);max-width:none;
+  }
+  [data-titlebar] .with-sidebar .toolbar-end {margin-left:auto}
+}
+@media (min-width:781px) and (max-width:1200px) {
+  [data-titlebar] .top nav a {padding:8px}
+  [data-titlebar] .top nav a svg {display:block;color:inherit}
+  [data-titlebar] .top nav a span {display:none}
+  [data-titlebar] .top nav a[aria-current] span {display:inline}
+}
+@media (min-width:781px) and (max-width:960px) {
+  [data-titlebar] .top-inner {gap:12px;padding-right:14px}
+  [data-titlebar] .top nav {gap:0}
+  [data-titlebar] .top nav a[aria-current] span {display:none}
+  [data-titlebar] .top .toolbar-end {gap:6px}
+}

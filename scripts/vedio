@@ -1,0 +1,9 @@
+#!/bin/sh
+# Vedio.app CLI launcher, installed under ~/.local/bin.
+set -eu
+service="$HOME/Applications/Vedio.app/Contents/Resources/service/vedio-service"
+if [ ! -x "$service" ]; then
+  echo "找不到 Vedio.app，请检查 ~/Applications 中的安装。" >&2
+  exit 1
+fi
+exec "$service" "$@"

@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Check local toolchain prerequisites and install Python/Frontend dependencies.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+missing=()
+check_cmd() {
+  local cmd="$1"
+  local hint="$2"
+  if ! command -v "$cmd" >/dev/null 2>&1; then
+    echo "[missing] $cmd  -> $hint" >&2
+    missing+=("$cmd")
+  else
+    printf "[ok]      %-10s %s\n" "$cmd" "$(command -v "$cmd")"
+  fi
+}
+
+echo "==> Checking toolchain prerequisites"
+if [[ "$(uname -s)" != "Darwin" ]]; then
+  echo "[warn]    Non-macOS host detected ($(uname -s)); backend/frontend dev works, macOS .app bundling requires macOS." >&2
+fi
+
+check_cmd uv      "brew install uv"
+check_cmd node    "brew install node (Node 22+ recommended)"
+check_cmd npm     "brew install node"
+check_cmd cargo   "curl https://sh.rustup.rs -sSf | sh"
+check_cmd ffmpeg  "brew install ffmpeg"
+check_cmd ffprobe "brew install ffmpeg"
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  check_cmd iconutil "Install Xcode Command Line Tools: xcode-select --install"
+fi
+
+if (( ${#missing[@]} > 0 )); then
+  echo "Setup aborted: missing required tools: ${missing[*]}" >&2
+  exit 1
+fi
+
+if [[ -f pyproject.toml ]]; then
+  echo "==> Installing Python dependencies via uv"
+  if [[ -f uv.lock ]]; then
+    uv sync --frozen
+  else
+    uv sync
+  fi
+fi
+
+if [[ -f frontend/package.json ]]; then
+  echo "==> Installing frontend dependencies"
+  (
+    cd frontend
+    if [[ -f package-lock.json ]]; then
+      npm ci
+    else
+      npm install
+    fi
+  )
+fi
+
+if [[ -x .venv/bin/python && -f backend/cli.py ]]; then
+  echo "==> Running vedio doctor"
+  .venv/bin/python -m backend.cli doctor
+fi
+
+echo "==> Setup complete. Next steps:"
+echo "    ./scripts/dev            # Start local web server"
+echo "    ./scripts/bundle-mac     # Build macOS Vedio.app"
+echo "    ./scripts/install-mac    # Install ~/Applications/Vedio.app & ~/.local/bin/vedio"

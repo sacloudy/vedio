@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Generate src-tauri/icons/icon.png and .work/desktop/Vedio.icns from assets/icon.svg.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+for cmd in uv iconutil; do
+  if ! command -v "$cmd" >/dev/null 2>&1; then
+    echo "scripts/make-icon: required command not found: $cmd" >&2
+    exit 1
+  fi
+done
+
+if [[ ! -f assets/icon.svg ]]; then
+  echo "scripts/make-icon: missing assets/icon.svg" >&2
+  exit 1
+fi
+
+ICONSET=".work/desktop/Vedio.iconset"
+rm -rf "$ICONSET"
+mkdir -p "$ICONSET" src-tauri/icons
+
+# Render assets/icon.svg with macOS squircle margin padding.
+uv run --no-project --with resvg-py python - <<'PY'
+from pathlib import Path
+import resvg_py
+
+svg = Path("assets/icon.svg").read_text(encoding="utf-8")
+svg = svg.replace('viewBox="0 0 100 100"', 'viewBox="-8 -8 116 116"', 1)
+iconset = Path(".work/desktop/Vedio.iconset")
+for size in (16, 32, 128, 256, 512):
+    for scale in (1, 2):
+        suffix = "@2x" if scale == 2 else ""
+        out = iconset / f"icon_{size}x{size}{suffix}.png"
+        out.write_bytes(resvg_py.svg_to_bytes(svg_string=svg, width=size * scale, height=size * scale))
+PY
+
+cp "$ICONSET/icon_128x128@2x.png" src-tauri/icons/icon.png
+iconutil -c icns "$ICONSET" -o .work/desktop/Vedio.icns
+echo "Generated src-tauri/icons/icon.png and .work/desktop/Vedio.icns"

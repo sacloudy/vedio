@@ -1,0 +1,13 @@
+#!/bin/zsh
+set -eu
+cd "${0:A:h:h}"
+out="$PWD/.work/desktop"
+mkdir -p "$out"
+uv run --frozen --with pyinstaller==6.22.3 python -m PyInstaller \
+  --noconfirm --onedir --name vedio-service --paths "$PWD" --log-level WARN \
+  --distpath "$out/runtime" --workpath "$out/build" --specpath "$out" \
+  --add-data "$PWD/frontend/dist:frontend/dist" \
+  --add-binary "$(command -v ffmpeg):." --add-binary "$(command -v ffprobe):." \
+  --exclude-module pytest --exclude-module tkinter --exclude-module PIL.ImageTk \
+  --exclude-module IPython --exclude-module setuptools --exclude-module httpx \
+  scripts/sidecar.py

@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Build release macOS Vedio.app bundle (without smoke feature) and ad-hoc sign it.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+SHELL_ONLY=0
+if [[ "${1:-}" == "--shell-only" ]]; then
+  SHELL_ONLY=1
+elif [[ -n "${1:-}" ]]; then
+  echo "Usage: ./scripts/bundle-mac [--shell-only]" >&2
+  exit 2
+fi
+
+BASE="$ROOT/.work/desktop"
+mkdir -p "$BASE"
+
+if [[ "$SHELL_ONLY" -eq 0 ]]; then
+  echo "==> Building frontend"
+  (
+    cd frontend
+    if [[ -f package-lock.json ]]; then
+      npm ci
+    else
+      npm install
+    fi
+    npm run build
+  )
+  echo "==> Generating macOS app icon"
+  "$ROOT/scripts/make-icon"
+  echo "==> Building Python sidecar"
+  "$ROOT/scripts/build-sidecar"
+fi
+
+for required in "$BASE/Vedio.icns" "$BASE/runtime/vedio-service" "src-tauri/Info.plist"; do
+  if [[ ! -e "$required" ]]; then
+    echo "scripts/bundle-mac: missing build artifact: $required (run without --shell-only)" >&2
+    exit 1
+  fi
+done
+
+echo "==> Building Rust/Tauri release binary (smoke feature disabled)"
+(cd src-tauri && cargo build --locked --release -j 4)
+
+TMP="$(mktemp -d "$BASE/bundle.XXXXX")"
+cleanup() {
+  [[ -d "$TMP" ]] && rm -rf "$TMP"
+}
+trap cleanup EXIT
+
+APP="$TMP/Vedio.app"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp src-tauri/target/release/vedio "$APP/Contents/MacOS/Vedio"
+cp src-tauri/Info.plist "$APP/Contents/Info.plist"
+cp "$BASE/Vedio.icns" "$APP/Contents/Resources/Vedio.icns"
+ditto "$BASE/runtime/vedio-service" "$APP/Contents/Resources/service"
+
+echo "==> Signing bundle (ad-hoc)"
+codesign --force --deep --sign - "$APP"
+codesign --verify --strict --deep "$APP"
+
+if [[ -d "$BASE/Vedio.app" ]]; then
+  mv "$BASE/Vedio.app" "$TMP/previous.app"
+fi
+mv "$APP" "$BASE/Vedio.app"
+
+du -sh "$BASE/Vedio.app"

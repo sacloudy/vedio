@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Verify and atomically install Vedio.app into ~/Applications and vedio CLI into ~/.local/bin.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+SRC="$ROOT/.work/desktop/Vedio.app"
+APP="$HOME/Applications/Vedio.app"
+CLI="$HOME/.local/bin/vedio"
+
+if [[ ! -d "$SRC" ]]; then
+  echo "scripts/install-mac: missing $SRC (run ./scripts/bundle-mac first)" >&2
+  exit 1
+fi
+
+codesign --verify --deep --strict "$SRC"
+mkdir -p "$HOME/Applications" "$HOME/.local/bin"
+
+if [[ -L "$APP" || -L "$CLI" || ( -e "$CLI" && ! -f "$CLI" ) ]]; then
+  echo "scripts/install-mac: target path is a symlink or non-regular file" >&2
+  exit 1
+fi
+
+if [[ -f "$CLI" ]] && ! grep -q '^# Vedio.app CLI launcher' "$CLI"; then
+  echo "scripts/install-mac: $CLI belongs to another tool; refusing to overwrite" >&2
+  exit 1
+fi
+
+if [[ -d "$APP" ]]; then
+  BUNDLE_ID="$(plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist")"
+  if [[ "$BUNDLE_ID" != "local.vedio.library" ]]; then
+    echo "scripts/install-mac: unexpected bundle identifier at $APP ($BUNDLE_ID)" >&2
+    exit 1
+  fi
+  if pgrep -x Vedio >/dev/null 2>&1; then
+    echo "scripts/install-mac: please quit running Vedio.app before installing" >&2
+    exit 1
+  fi
+fi
+
+STAGING="$(mktemp -d "$HOME/Applications/.vedio.XXXXXX")"
+ditto "$SRC" "$STAGING/Vedio.app"
+codesign --verify --deep --strict "$STAGING/Vedio.app"
+
+if [[ -d "$APP" ]]; then
+  mv "$APP" "$STAGING/previous.app"
+fi
+
+if ! mv "$STAGING/Vedio.app" "$APP"; then
+  if [[ -d "$STAGING/previous.app" ]]; then
+    mv "$STAGING/previous.app" "$APP"
+  fi
+  rm -rf "$STAGING"
+  exit 1
+fi
+
+if [[ -d "$STAGING/previous.app" ]]; then
+  mkdir -p "$ROOT/.work/desktop"
+  mv "$STAGING/previous.app" "$ROOT/.work/desktop/previous-$(date +%s).app"
+fi
+rmdir "$STAGING"
+
+install -m 755 "$ROOT/scripts/vedio" "$CLI"
+"$CLI" doctor
+echo "Installed $APP and $CLI"

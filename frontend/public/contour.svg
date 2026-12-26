@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 260" preserveAspectRatio="none" fill="none">
+  <defs>
+    <path id="crest" d="M-10 187C115 116 155 347 365 184S474 140 623 134Q771 128 864 3T1078 19"/>
+    <g id="wave">
+      <use href="#crest"/>
+      <use href="#crest" x="-1" y="7"/>
+      <use href="#crest" x="-2" y="14"/>
+      <use href="#crest" x="-3" y="21"/>
+      <use href="#crest" x="-4" y="28"/>
+    </g>
+  </defs>
+  <g stroke="#86dec8" stroke-width=".9" opacity=".24">
+    <use href="#wave" y="-30"/>
+    <use href="#wave" x="-5" y="5"/>
+    <use href="#wave" x="-10" y="40"/>
+    <use href="#wave" x="-15" y="75"/>
+    <use href="#wave" x="-20" y="110"/>
+    <use href="#wave" x="-25" y="145"/>
+    <use href="#wave" x="-30" y="180"/>
+  </g>
+</svg>

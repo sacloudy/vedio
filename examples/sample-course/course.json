@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "courseId": "mini-wal-storage-zh",
+  "version": 1,
+  "title": "Mini WAL Storage Engine 核心设计",
+  "video": "video.mp4",
+  "category": "编程与源码学习",
+  "topic": "存储引擎与持久化",
+  "tags": [
+    "WAL",
+    "Storage",
+    "Crash Recovery",
+    "Python"
+  ],
+  "role": "core",
+  "order": 1,
+  "projects": [
+    "Mini WAL Engine"
+  ],
+  "summary": "通过约 100 行纯 Python 源码拆解 Write-Ahead Log（预写日志）的核心不变量：先写盘 fsync 再更新 MemTable、原子替换 Checkpoint 后安全截断 WAL，以及崩溃重启时借助 CRC32 校验优雅忽略半写尾帧。",
+  "anchors": [
+    {
+      "time": 0.0,
+      "endTime": 5.0,
+      "title": "WAL 先写盘不变量",
+      "note": "写入带 CRC32 的日志帧并执行 flush + os.fsync 后，才允许修改内存中的 MemTable。",
+      "concepts": [
+        "预写日志",
+        "持久化边界"
+      ]
+    },
+    {
+      "time": 5.0,
+      "endTime": 10.0,
+      "title": "原子 Checkpoint 与日志截断",
+      "note": "先写临时快照 snapshot.json.tmp 并 fsync，再经 os.replace 原子切换，最后才截断旧 WAL。",
+      "concepts": [
+        "原子检查点"
+      ]
+    },
+    {
+      "time": 10.0,
+      "endTime": 15.0,
+      "title": "崩溃恢复与半写尾帧隔离",
+      "note": "启动时先载入快照，再按序重放 WAL；遇到缺少分隔符或 CRC32 失配的尾帧立即停止重放。",
+      "concepts": [
+        "崩溃恢复"
+      ]
+    }
+  ],
+  "concepts": [
+    {
+      "name": "预写日志",
+      "time": 1.0
+    },
+    {
+      "name": "原子检查点",
+      "time": 6.0
+    },
+    {
+      "name": "崩溃恢复",
+      "time": 11.0
+    }
+  ],
+  "guide": "guide.md",
+  "subtitles": {
+    "zh": "subtitles.zh.srt"
+  },
+  "sourceMap": "source-map.json",
+  "sourceRoot": "source",
+  "qa": {
+    "passed": true
+  }
+}

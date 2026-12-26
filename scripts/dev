@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Local developer server launcher (built bundle mode or Vite HMR mode).
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+umask 077
+
+MODE="serve"
+FORCE_BUILD=0
+
+for arg in "$@"; do
+  case "$arg" in
+    --hot|--vite) MODE="hot" ;;
+    --build) FORCE_BUILD=1 ;;
+    -h|--help)
+      cat <<'EOF'
+Usage: ./scripts/dev [--build] [--hot|--vite]
+
+Options:
+  --build       Force rebuilding frontend/dist before starting server
+  --hot,--vite  Run backend with --reload alongside Vite HMR dev server
+
+Environment:
+  VEDIO_HOME    Override library root directory (default: ~/Movies/视频库)
+  VEDIO_PORT    Override backend HTTP port (default: 4319)
+EOF
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $arg" >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [[ ! -x .venv/bin/python ]]; then
+  if [[ -f uv.lock ]]; then
+    uv sync --frozen
+  else
+    uv sync
+  fi
+fi
+
+PORT="${VEDIO_PORT:-4319}"
+
+if [[ "$MODE" == "hot" ]]; then
+  if [[ ! -d frontend/node_modules ]]; then
+    (cd frontend && if [[ -f package-lock.json ]]; then npm ci; else npm install; fi)
+  fi
+  echo "==> Starting backend (reload) on http://127.0.0.1:${PORT}"
+  .venv/bin/python -m uvicorn backend.server:app \
+    --host 127.0.0.1 \
+    --port "$PORT" \
+    --reload \
+    --no-access-log &
+  BACKEND_PID=$!
+  trap 'kill "$BACKEND_PID" 2>/dev/null || true' EXIT INT TERM
+  echo "==> Starting Vite dev server (frontend/)"
+  (cd frontend && VEDIO_PORT="$PORT" npm run dev)
+  exit 0
+fi
+
+if [[ "$FORCE_BUILD" -eq 1 || ! -f frontend/dist/index.html ]]; then
+  echo "==> Building frontend/dist"
+  (
+    cd frontend
+    if [[ ! -d node_modules ]]; then
+      if [[ -f package-lock.json ]]; then npm ci; else npm install; fi
+    fi
+    npm run build
+  )
+fi
+
+echo "==> Starting Vedio server on http://127.0.0.1:${PORT}"
+exec .venv/bin/python -m uvicorn backend.server:app \
+  --host 127.0.0.1 \
+  --port "$PORT" \
+  --no-access-log

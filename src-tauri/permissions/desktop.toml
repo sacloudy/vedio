@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "local-actions"
+description = "Allow the main window to issue validated library actions to its own bundled sidecar."
+commands.allow = ["desktop"]

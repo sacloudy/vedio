@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Build a temporary smoke-enabled Vedio.app and run an isolated desktop end-to-end test."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+
+def run(cmd: list[str], cwd: Path | None = None) -> None:
+    subprocess.run(cmd, cwd=str(cwd) if cwd else None, check=True)
+
+
+def build_smoke_app(project: Path, base: Path) -> Path:
+    icns = base / "Vedio.icns"
+    service = base / "runtime/vedio-service"
+    if not (project / "frontend/dist/index.html").is_file():
+        fe = project / "frontend"
+        install = ["npm", "ci"] if (fe / "package-lock.json").is_file() else ["npm", "install"]
+        run(install, cwd=fe)
+        run(["npm", "run", "build"], cwd=fe)
+    if not icns.is_file():
+        run([str(project / "scripts/make-icon")], cwd=project)
+    if not service.is_dir():
+        run([str(project / "scripts/build-sidecar")], cwd=project)
+
+    run(["cargo", "build", "--locked", "--release", "--features", "smoke", "-j", "4"], cwd=project / "src-tauri")
+
+    smoke_dir = base / "smoke-build"
+    if smoke_dir.exists():
+        shutil.rmtree(smoke_dir)
+    app = smoke_dir / "Vedio.app"
+    (app / "Contents/MacOS").mkdir(parents=True)
+    (app / "Contents/Resources").mkdir(parents=True)
+    shutil.copy2(project / "src-tauri/target/release/vedio", app / "Contents/MacOS/Vedio")
+    shutil.copy2(project / "src-tauri/Info.plist", app / "Contents/Info.plist")
+    shutil.copy2(icns, app / "Contents/Resources/Vedio.icns")
+    run(["ditto", str(service), str(app / "Contents/Resources/service")])
+    run(["codesign", "--force", "--deep", "--sign", "-", str(app)])
+    run(["codesign", "--verify", "--strict", "--deep", str(app)])
+    return app
+
+
+def prepare_isolated_library(project: Path, app: Path, tmp: Path) -> Path:
+    bundle = tmp / "sample-course"
+    library = tmp / "library"
+    library.mkdir(mode=0o700)
+    (library / ".smoke-library").touch()
+    shutil.copytree(project / "examples/sample-course", bundle)
+    run([sys.executable, str(bundle / "generate-demo.py"), "-o", str(bundle / "video.mp4")])
+
+    cli = app / "Contents/Resources/service/vedio-service"
+    pub = subprocess.check_output(
+        [str(cli), "publish", str(bundle), "--root", str(library)],
+        text=True,
+    )
+    receipt = json.loads(pub)
+    assert receipt.get("status") == "published", receipt
+
+    topic_out = subprocess.check_output(
+        [
+            str(cli), "topic", "set",
+            "--category", "编程与源码学习",
+            "--name", "存储引擎与持久化",
+            "--from-json", str(bundle / "topic.json"),
+            "--root", str(library),
+        ],
+        text=True,
+    )
+    assert json.loads(topic_out).get("slug") == "storage-engine-wal"
+    return library
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Run isolated Tauri desktop smoke test.")
+    parser.add_argument("--app", type=Path, help="Optional prebuilt smoke-enabled Vedio.app path")
+    parser.add_argument("--timeout", type=int, default=45, help="Smoke timeout in seconds (default: 45)")
+    args = parser.parse_args()
+
+    project = Path(__file__).resolve().parent.parent
+    base = project / ".work/desktop"
+    base.mkdir(parents=True, exist_ok=True)
+    log = base / "smoke.log"
+
+    app = args.app.resolve() if args.app else build_smoke_app(project, base)
+
+    with tempfile.TemporaryDirectory(prefix="smoke-lib-", dir=base) as tmp_str:
+        tmp = Path(tmp_str)
+        library = prepare_isolated_library(project, app, tmp)
+        log.write_text("", encoding="utf-8")
+
+        run([
+            "open", "-ng",
+            "--stderr", str(log),
+            "--env", f"VEDIO_HOME={library}",
+            "--env", "VEDIO_PORT=0",
+            str(app),
+            "--args", "--metrics", "--smoke-test",
+        ])
+
+        try:
+            deadline = time.monotonic() + args.timeout
+            while time.monotonic() < deadline:
+                text = log.read_text(encoding="utf-8", errors="replace")
+                match = re.search(r"^VEDIO_SMOKE (.*)$", text, re.M)
+                if match:
+                    print(text)
+                    payload = json.loads(match.group(1))
+                    if not payload.get("ok"):
+                        raise SystemExit(f"Smoke test failed: {payload}")
+                    print("Desktop smoke test PASSED.")
+                    return
+                time.sleep(0.25)
+            raise SystemExit("Desktop smoke test timed out.\n" + log.read_text(encoding="utf-8", errors="replace"))
+        finally:
+            text = log.read_text(encoding="utf-8", errors="replace")
+            pid_match = re.search(r"^VEDIO_(?:SERVICE|READY) .*pid=(\d+)", text, re.M)
+            if pid_match:
+                pid = int(pid_match.group(1))
+                cmd_out = subprocess.run(
+                    ["ps", "-p", str(pid), "-o", "command="],
+                    capture_output=True, text=True,
+                ).stdout
+                if str(app) in cmd_out and "--smoke-test" in cmd_out:
+                    try:
+                        os.kill(pid, signal.SIGTERM)
+                        time.sleep(0.7)
+                    except ProcessLookupError:
+                        pass
+
+
+if __name__ == "__main__":
+    main()
