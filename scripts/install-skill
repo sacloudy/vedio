@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Install the portable vedio-course-maker skill into local agent skill directories.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SKILL_SRC="$ROOT/skills/vedio-course-maker"
+SKILL_NAME="vedio-course-maker"
+
+TARGET="auto"
+MODE="symlink"
+
+usage() {
+  cat <<'EOF'
+Usage: ./scripts/install-skill [--target auto|codex|agents|claude|all] [--copy]
+
+Install skills/vedio-course-maker into local coding-agent skill directories:
+  codex   -> ~/.codex/skills/vedio-course-maker
+  agents  -> ~/.agents/skills/vedio-course-maker
+  claude  -> ~/.claude/skills/vedio-course-maker
+  auto    -> install into any of the above parent folders that already exist
+             (defaults to ~/.agents/skills if none exist yet)
+  all     -> create and install into all three locations
+
+Options:
+  --copy   Copy files instead of creating a symlink to this repository
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --target)
+      [[ $# -ge 2 ]] || { echo "Missing value for --target" >&2; exit 2; }
+      TARGET="$2"
+      shift 2
+      ;;
+    --copy)
+      MODE="copy"
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Unknown argument: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [[ ! -f "$SKILL_SRC/SKILL.md" ]]; then
+  echo "scripts/install-skill: missing $SKILL_SRC/SKILL.md" >&2
+  exit 1
+fi
+
+install_one() {
+  local parent="$1"
+  local dest="$parent/$SKILL_NAME"
+  mkdir -p "$parent"
+  if [[ -L "$dest" || -e "$dest" ]]; then
+    rm -rf "$dest"
+  fi
+  if [[ "$MODE" == "copy" ]]; then
+    cp -R "$SKILL_SRC" "$dest"
+    echo "[copied]  $dest"
+  else
+    ln -s "$SKILL_SRC" "$dest"
+    echo "[linked]  $dest -> $SKILL_SRC"
+  fi
+}
+
+targets=()
+case "$TARGET" in
+  codex)  targets=("$HOME/.codex/skills") ;;
+  agents) targets=("$HOME/.agents/skills") ;;
+  claude) targets=("$HOME/.claude/skills") ;;
+  all)    targets=("$HOME/.codex/skills" "$HOME/.agents/skills" "$HOME/.claude/skills") ;;
+  auto)
+    for base in "$HOME/.codex" "$HOME/.agents" "$HOME/.claude"; do
+      if [[ -d "$base" ]]; then
+        targets+=("$base/skills")
+      fi
+    done
+    if (( ${#targets[@]} == 0 )); then
+      targets=("$HOME/.agents/skills")
+    fi
+    ;;
+  *)
+    echo "Invalid --target: $TARGET (expected auto|codex|agents|claude|all)" >&2
+    exit 2
+    ;;
+esac
+
+for dir in "${targets[@]}"; do
+  install_one "$dir"
+done
+
+echo "==> Done. Run skill commands from anywhere with:"
+echo "    uv run --no-project --with pillow --with edge-tts python \"$SKILL_SRC/scripts/cli.py\" --help"

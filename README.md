@@ -87,6 +87,37 @@ VEDIO_HOME=/tmp/vedio-demo ./scripts/dev
 
 ---
 
+## 用内置 Skill 制作固定风格技术视频（跨 Mac 开箱即用）
+
+仓库内置了完全自包含的 Agent Skill [`skills/vedio-course-maker/`](skills/vedio-course-maker/)，**零外部渲染引擎依赖**（仅需 `uv` + `ffmpeg`，运行自动拉取 `pillow` 与 `edge-tts`），任何 Mac 克隆本仓库后即可让大模型按统一暗色编辑风格制作技术讲解视频并直接入库到 Vedio：
+
+- **双输入工作流**：
+  1. **开源项目源码仓库**：深度分析真实源码与调用链，使用 `code.mode = "real"` 绑定行号与 SHA-256，导出时自动打包自包含源码快照。
+  2. **全新技术视频（会议演讲 / 录屏 / 论文串讲）**：先用 `extract-video` 提取字幕（或 16 kHz 音频）与去重关键帧联系表，由大模型提炼架构与核心逻辑，按需结合真实源码或使用 `code.mode = "illustrative"`（显式带 `[示意代码]`/`[伪码]` 徽章，绝不污染真实源码校验）重制为高密度学习视频。
+- **固定视觉规范**：1080p@30fps 深色编辑风格（`#0c0c0f` 底、`#15191f` 代码面板、焦金色 `#e6c978` 单点高亮）、5 种镜头模板（`flow` / `loop` / `compare` / `code` / `quiz`）、底部接力式章节进度条、整数帧对齐时间轴与自动 QA。
+
+```bash
+# 1. 一键安装 Skill 到本机 Agent（自动检测 ~/.codex/skills、~/.agents/skills、~/.claude/skills）
+./scripts/install-skill
+
+# 2. 若输入是外部技术视频，先提取字幕/音频与关键帧联系表供模型分析
+RUN="uv run --no-project --with pillow --with edge-tts python skills/vedio-course-maker/scripts/cli.py"
+$RUN extract-video /path/to/tech-talk.mp4 --out /tmp/work/analysis
+
+# 3. 模型编写 lesson.json 后，一键完成预检、渲染、质检与 Vedio v2 课程包导出
+$RUN preflight /tmp/work/lesson.json
+$RUN render /tmp/work/lesson.json --jobs 4
+$RUN qa /tmp/work/lesson.json
+$RUN bundle /tmp/work/lesson.json --out /tmp/work/bundle
+
+# 4. 直接发布为新课，或原位升级片库中的已有 raw 视频
+vedio publish /tmp/work/bundle
+```
+
+详见 [Skill 说明 (`skills/vedio-course-maker/SKILL.md`)](skills/vedio-course-maker/SKILL.md)、[固定视觉规范](skills/vedio-course-maker/references/visual-style.md) 与 [外部视频分析规程](skills/vedio-course-maker/references/video-analysis.md)。
+
+---
+
 ## macOS 桌面应用一键构建与安装
 
 打包后的 `Vedio.app` 内嵌独立 Python Sidecar（PyInstaller）与 `ffmpeg`/`ffprobe`，安装后不依赖仓库工作区或外部 Python/Node 环境。
@@ -136,7 +167,8 @@ vedio/
 ├── frontend/                  # React + TypeScript + Vite 前端（零外部路由/状态/CSS 框架）
 ├── src-tauri/                 # Tauri v2 Rust 桌面壳、最小权限 ACL 与私有管道
 ├── examples/sample-course/    # 开箱即用的 Mini WAL Storage Engine 示例课程包
-├── scripts/                   # setup / dev / make-icon / build-sidecar / bundle-mac / install-mac / test-desktop / vedio
+├── skills/vedio-course-maker/ # 随仓分发的跨机固定风格技术视频制作 Skill 与自包含引擎
+├── scripts/                   # setup / dev / make-icon / build-sidecar / bundle-mac / install-mac / install-skill / test-desktop / vedio
 ├── tests/                     # 后端单元测试与端到端迁移测试
 └── docs/
     ├── CONTRACT.md            # 冻结的数据模型、REST API、IPC 与 CLI 契约
